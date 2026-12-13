@@ -1,0 +1,9 @@
+node_modules/
+.env
+dist/
+tmp/
+*.zip
+!samples/*.zip
+!samples/**/*.zip
+.DS_Store
+coverage/

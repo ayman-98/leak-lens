@@ -1,0 +1,14 @@
+{
+  "name": "leak-lens",
+  "version": "1.0.0",
+  "private": true,
+  "description": "LeakLens - Secret Leak Checker (Full-Stack)",
+  "scripts": {
+    "dev": "concurrently -n SERVER,CLIENT -c cyan,green \"npm run dev --prefix server\" \"npm run dev --prefix client\"",
+    "test": "npm test --prefix server",
+    "build": "npm run build --prefix client"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
