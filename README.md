@@ -1,6 +1,6 @@
 # LeakLens — Secret Leak Checker
 
-> **Upload your code or paste a GitHub repo link — LeakLens tells you which secrets you're about to leak, and how to fix them.**
+> https://leak-lens-gold.vercel.app   #website
 
 LeakLens is an in-memory full-stack secret scanner built with Node.js, Express, React, and Tailwind CSS v4. It inspects ZIP archives, public GitHub repositories, and pasted code snippets for exposed API keys, tokens, passwords, cryptographic private keys, and database URLs — returning masked previews, risk scores, and actionable remediation steps without ever writing uploaded code to disk.
 
