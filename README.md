@@ -24,6 +24,7 @@ LeakLens is an in-memory full-stack secret scanner built with Node.js, Express, 
 ## Screenshots
 
 > _Placeholder screenshots — run the app locally to capture updated UI previews._
+![Uploading image.png…]()
 
 - `[Screenshot: Home & Supported Providers]`
 - `[Screenshot: Scan Page — ZIP / GitHub / Paste Code]`
