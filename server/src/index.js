@@ -8,6 +8,7 @@ import scanRoutes from './routes/scan.routes.js';
 import { scanStore } from './store/scanStore.js';
 
 const app = express();
+app.set('trust proxy', 1);
 
 app.use(helmet());
 app.use(
