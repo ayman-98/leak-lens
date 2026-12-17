@@ -1,3 +1,4 @@
+import jwt from 'jsonwebtoken';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -191,14 +192,27 @@ describe('Git History Scanning', () => {
   });
 
   it('rejects invalid GitHub URLs on POST /api/scan/github with scanHistory: true', async () => {
-    const res = await request(app)
-      .post('/api/scan/github')
-      .send({
-        repoUrl: 'https://github.com/octocat/Hello-World;whoami',
-        scanHistory: true,
-      });
+    const prevSecret = process.env.JWT_SECRET;
+    process.env.JWT_SECRET = 'vitest-' + 'git-history-secret';
+    try {
+      const token = jwt.sign(
+        { sub: 'git-test-user', role: 'user' },
+        process.env.JWT_SECRET,
+        { expiresIn: '1h' }
+      );
+      const res = await request(app)
+        .post('/api/scan/github')
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          repoUrl: 'https://github.com/octocat/Hello-World;whoami',
+          scanHistory: true,
+        });
 
-    expect(res.status).toBe(400);
-    expect(res.body.success).toBe(false);
+      expect(res.status).toBe(400);
+      expect(res.body.success).toBe(false);
+    } finally {
+      if (prevSecret === undefined) delete process.env.JWT_SECRET;
+      else process.env.JWT_SECRET = prevSecret;
+    }
   });
 });

@@ -11,6 +11,7 @@ import {
 import Dropzone from '../components/Dropzone.jsx';
 import ProgressSteps from '../components/ProgressSteps.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import { usePageMeta } from '../utils/usePageMeta.js';
 
 const TABS = [
   { id: 'zip', label: 'Upload ZIP', icon: FileArchive },
@@ -34,6 +35,13 @@ export const config = {
 `;
 
 export default function Scan() {
+  usePageMeta({
+    title: 'Scan Code or Repository',
+    description:
+      'Upload a ZIP archive, paste code, or link a GitHub repository to scan for secrets and dependency vulnerabilities.',
+    path: '/scan',
+  });
+
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuth();

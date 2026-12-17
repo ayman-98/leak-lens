@@ -1,17 +1,11 @@
 import { Loader2 } from 'lucide-react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { REQUIRE_LOGIN } from '../config.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { buildLoginRedirectUrl } from '../utils/safeRedirect.js';
 
-const SAFE_REDIRECT_ROUTES = new Set(['/', '/scan', '/history', '/rules', '/about']);
-
-export default function ProtectedRoute({ children, requireLogin = false }) {
+export default function ProtectedRoute({ children }) {
   const { isAuthenticated, loading } = useAuth();
   const location = useLocation();
-
-  if (!REQUIRE_LOGIN && !requireLogin) {
-    return children;
-  }
 
   if (loading) {
     return (
@@ -22,8 +16,7 @@ export default function ProtectedRoute({ children, requireLogin = false }) {
   }
 
   if (!isAuthenticated) {
-    const safeFrom = SAFE_REDIRECT_ROUTES.has(location.pathname) ? location.pathname : '/';
-    return <Navigate to="/login" state={{ from: safeFrom }} replace />;
+    return <Navigate to={buildLoginRedirectUrl(location.pathname)} replace />;
   }
 
   return children;

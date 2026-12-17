@@ -150,10 +150,12 @@ api.interceptors.response.use(
     trackRequestEnd();
     const status = error?.response?.status;
     const reqUrl = String(error?.config?.url || '');
-    const isAuthCredentialAttempt =
-      reqUrl.includes('/auth/login') || reqUrl.includes('/auth/signup');
+    const isAuthEndpoint =
+      reqUrl.includes('/auth/login') ||
+      reqUrl.includes('/auth/signup') ||
+      reqUrl.includes('/auth/me');
 
-    if (status === 401 && !isAuthCredentialAttempt && unauthorizedHandler) {
+    if (status === 401 && !isAuthEndpoint && unauthorizedHandler) {
       unauthorizedHandler();
     }
     return Promise.reject(error);

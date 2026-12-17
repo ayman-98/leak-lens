@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   AUTH_TOKEN_KEY,
   clearClientScanState,
@@ -9,19 +10,36 @@ import {
   setUnauthorizedHandler,
   signupUser,
 } from '../api/client.js';
+import { buildLoginRedirectUrl } from '../utils/safeRedirect.js';
 
 const AuthContext = createContext(null);
 
-export function AuthProvider({ children }) {
-  const [token, setToken] = useState(() => {
-    try {
-      return localStorage.getItem(AUTH_TOKEN_KEY) || '';
-    } catch {
+function readStoredToken() {
+  try {
+    const raw = (localStorage.getItem(AUTH_TOKEN_KEY) || '').trim();
+    if (!raw || raw === 'null' || raw === 'undefined') {
+      if (raw) localStorage.removeItem(AUTH_TOKEN_KEY);
       return '';
     }
-  });
+    return raw;
+  } catch {
+    return '';
+  }
+}
+
+export function AuthProvider({ children }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const pathRef = useRef(location.pathname);
+  const skipNextMeFetchRef = useRef(false);
+
+  useEffect(() => {
+    pathRef.current = location.pathname;
+  }, [location.pathname]);
+
+  const [token, setToken] = useState(readStoredToken);
   const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(Boolean(token));
+  const [loading, setLoading] = useState(() => Boolean(readStoredToken()));
 
   const clearSession = useCallback((notifyExpired = false) => {
     try {
@@ -30,6 +48,7 @@ export function AuthProvider({ children }) {
       // ignore
     }
     clearClientScanState();
+    skipNextMeFetchRef.current = false;
     setToken('');
     setUser(null);
     setLoading(false);
@@ -39,14 +58,25 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    setUnauthorizedHandler(() => clearSession(true));
+    setUnauthorizedHandler(() => {
+      const nextTarget = pathRef.current;
+      clearSession(true);
+      if (nextTarget !== '/login' && nextTarget !== '/signup') {
+        navigate(buildLoginRedirectUrl(nextTarget), { replace: true });
+      }
+    });
     return () => setUnauthorizedHandler(null);
-  }, [clearSession]);
+  }, [clearSession, navigate]);
 
   useEffect(() => {
     if (!token) {
       setUser(null);
       setLoading(false);
+      return undefined;
+    }
+
+    if (skipNextMeFetchRef.current) {
+      skipNextMeFetchRef.current = false;
       return undefined;
     }
 
@@ -56,8 +86,12 @@ export function AuthProvider({ children }) {
     fetchCurrentUser()
       .then((me) => {
         if (!cancelled) {
-          setUser(me);
-          setLoading(false);
+          if (!me || !me.id) {
+            clearSession(false);
+          } else {
+            setUser(me);
+            setLoading(false);
+          }
         }
       })
       .catch(() => {
@@ -79,6 +113,7 @@ export function AuthProvider({ children }) {
     } catch {
       // ignore
     }
+    skipNextMeFetchRef.current = true;
     setToken(data.token);
     setUser(data.user);
     setLoading(false);
@@ -102,14 +137,15 @@ export function AuthProvider({ children }) {
   );
 
   const logout = useCallback(async () => {
-    try {
-      if (token) {
+    const activeToken = token;
+    // Clear localStorage and React state immediately before notifying server
+    clearSession(false);
+    if (activeToken) {
+      try {
         await logoutUser();
+      } catch {
+        // Stateless JWT logout already completed locally
       }
-    } catch {
-      // Stateless JWT logout proceeds locally even if request fails
-    } finally {
-      clearSession(false);
     }
   }, [token, clearSession]);
 
@@ -119,7 +155,7 @@ export function AuthProvider({ children }) {
       token,
       loading,
       isAuthenticated: Boolean(user && token),
-      isAdmin: user?.role === 'admin',
+      isAdmin: Boolean(user && token && user.role === 'admin'),
       login,
       signup,
       logout,

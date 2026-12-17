@@ -1,3 +1,3 @@
-// Toggle whether LeakLens requires authentication before accessing the app.
-// When false, guests can scan without logging in and Login shows "Continue as guest".
-export const REQUIRE_LOGIN = true;
+// Public website access policy:
+// Landing and informational pages are public; scanning, history, and admin require authentication.
+export const REQUIRE_LOGIN = false;

@@ -14,19 +14,22 @@ import { AuthProvider } from './context/AuthContext.jsx';
 
 const About = lazy(() => import('./pages/About.jsx'));
 const Admin = lazy(() => import('./pages/Admin.jsx'));
+const Contact = lazy(() => import('./pages/Contact.jsx'));
 const History = lazy(() => import('./pages/History.jsx'));
 const Home = lazy(() => import('./pages/Home.jsx'));
 const Login = lazy(() => import('./pages/Login.jsx'));
 const NotFound = lazy(() => import('./pages/NotFound.jsx'));
+const Privacy = lazy(() => import('./pages/Privacy.jsx'));
 const Results = lazy(() => import('./pages/Results.jsx'));
 const Rules = lazy(() => import('./pages/Rules.jsx'));
 const Scan = lazy(() => import('./pages/Scan.jsx'));
 const Signup = lazy(() => import('./pages/Signup.jsx'));
+const Terms = lazy(() => import('./pages/Terms.jsx'));
 
 function PageFallback() {
   return (
     <div className="flex min-h-[50vh] items-center justify-center">
-      <div className="flex items-center gap-2.5 text-xs font-medium text-zinc-500 dark:text-zinc-400">
+      <div className="flex items-center gap-2.5 text-xs font-medium text-zinc-500 dark:text-zinc-300">
         <Loader2 className="h-4 w-4 animate-spin text-emerald-500" />
         <span>Loading view...</span>
       </div>
@@ -40,7 +43,7 @@ function AppShell() {
   const [introActive, setIntroActive] = useState(() => {
     if (typeof window === 'undefined') return false;
     const entryPath = window.location.pathname;
-    const isEntry = entryPath === '/' || entryPath === '/login';
+    const isEntry = entryPath === '/';
     const seen = sessionStorage.getItem('leaklens-intro-seen') === '1';
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     return isEntry && !seen && !reduced;
@@ -85,29 +88,22 @@ function AppShell() {
           <div key={location.pathname} className="ll-page-enter">
             <Suspense fallback={<PageFallback />}>
               <Routes location={location}>
+                {/* Public pages */}
+                <Route path="/" element={<Home />} />
+                <Route path="/rules" element={<Rules />} />
+                <Route path="/about" element={<About />} />
+                <Route path="/privacy" element={<Privacy />} />
+                <Route path="/terms" element={<Terms />} />
+                <Route path="/contact" element={<Contact />} />
                 <Route path="/login" element={<Login introActive={introActive} />} />
                 <Route path="/signup" element={<Signup introActive={introActive} />} />
-                <Route
-                  path="/"
-                  element={
-                    <ProtectedRoute>
-                      <Home introActive={introActive} />
-                    </ProtectedRoute>
-                  }
-                />
+
+                {/* Scan routes (respect REQUIRE_LOGIN) */}
                 <Route
                   path="/scan"
                   element={
                     <ProtectedRoute>
                       <Scan />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/history"
-                  element={
-                    <ProtectedRoute requireLogin>
-                      <History />
                     </ProtectedRoute>
                   }
                 />
@@ -119,19 +115,13 @@ function AppShell() {
                     </ProtectedRoute>
                   }
                 />
+
+                {/* Authenticated & Admin routes */}
                 <Route
-                  path="/rules"
+                  path="/history"
                   element={
                     <ProtectedRoute>
-                      <Rules />
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/about"
-                  element={
-                    <ProtectedRoute>
-                      <About />
+                      <History />
                     </ProtectedRoute>
                   }
                 />
@@ -143,14 +133,8 @@ function AppShell() {
                     </AdminRoute>
                   }
                 />
-                <Route
-                  path="*"
-                  element={
-                    <ProtectedRoute>
-                      <NotFound />
-                    </ProtectedRoute>
-                  }
-                />
+
+                <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>
           </div>

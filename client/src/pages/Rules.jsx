@@ -2,6 +2,7 @@ import { Search, Shield } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { extractApiError, fetchRules } from '../api/client.js';
 import SeverityBadge from '../components/SeverityBadge.jsx';
+import { usePageMeta } from '../utils/usePageMeta.js';
 
 function RulesSkeleton() {
   return (
@@ -21,6 +22,13 @@ function RulesSkeleton() {
 }
 
 export default function Rules() {
+  usePageMeta({
+    title: 'Detection Rules',
+    description:
+      'Explore all LeakLens credential signatures, Shannon entropy rules, and false-positive filters.',
+    path: '/rules',
+  });
+
   const [rules, setRules] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');

@@ -51,6 +51,7 @@ import {
   SEVERITY_ORDER,
   SEVERITY_STYLES,
 } from '../utils/format.js';
+import { usePageMeta } from '../utils/usePageMeta.js';
 
 const DependenciesTab = lazy(() => import('../components/DependenciesTab.jsx'));
 const FindingDrawer = lazy(() => import('../components/FindingDrawer.jsx'));
@@ -87,6 +88,12 @@ function ResultsSkeleton() {
 
 export default function Results() {
   const { scanId } = useParams();
+  usePageMeta({
+    title: 'Scan Results',
+    description: 'Interactive LeakLens secret, history, and dependency vulnerability report.',
+    path: `/results/${scanId || ''}`,
+    noIndex: true,
+  });
   const location = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();

@@ -13,7 +13,7 @@ import {
   scanTextSnippet,
   scanUploadedZip,
 } from '../controllers/scan.controller.js';
-import { optionalAuth } from '../middleware/auth.js';
+import { requireAuth } from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -42,13 +42,13 @@ const scanRateLimiter = rateLimit({
 router.get('/health', healthCheck);
 router.get('/rules', listRules);
 
-router.post('/scan/upload', optionalAuth, scanRateLimiter, upload.single('file'), scanUploadedZip);
-router.post('/scan/text', optionalAuth, scanRateLimiter, scanTextSnippet);
-router.post('/scan/github', optionalAuth, scanRateLimiter, scanGitHubRepo);
+router.post('/scan/upload', requireAuth, scanRateLimiter, upload.single('file'), scanUploadedZip);
+router.post('/scan/text', requireAuth, scanRateLimiter, scanTextSnippet);
+router.post('/scan/github', requireAuth, scanRateLimiter, scanGitHubRepo);
 
-router.get('/scan/:scanId', optionalAuth, getScanResult);
-router.get('/scan/:scanId/report.json', optionalAuth, downloadJsonReport);
-router.get('/scan/:scanId/report.md', optionalAuth, downloadMarkdownReport);
-router.get('/scan/:scanId/report.csv', optionalAuth, downloadCsvReport);
+router.get('/scan/:scanId', requireAuth, getScanResult);
+router.get('/scan/:scanId/report.json', requireAuth, downloadJsonReport);
+router.get('/scan/:scanId/report.md', requireAuth, downloadMarkdownReport);
+router.get('/scan/:scanId/report.csv', requireAuth, downloadCsvReport);
 
 export default router;

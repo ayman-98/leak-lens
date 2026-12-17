@@ -339,6 +339,11 @@ describe('Authentication & Admin API', () => {
       const noAuth = await request(app).get(endpoint);
       expect(noAuth.status).toBe(401);
 
+      const invalidAuth = await request(app)
+        .get(endpoint)
+        .set('Authorization', 'Bearer tampered.jwt.token');
+      expect(invalidAuth.status).toBe(401);
+
       const normalUser = await request(app)
         .get(endpoint)
         .set('Authorization', `Bearer ${userToken}`);
@@ -418,12 +423,22 @@ describe('Authentication & Admin API', () => {
     expect(statsRes.body.data.totalLogins).toBe(1);
   });
 
-  it('keeps scanning endpoints accessible to guests without authentication', async () => {
-    const res = await request(app)
+  it('returns 401 for unauthenticated guests on scan, history, and admin routes while keeping health & rules public', async () => {
+    const scanRes = await request(app)
       .post('/api/scan/text')
       .send({ content: `const k = "${'AKIA' + 'FAKE111122223333'}";`, filename: 'guest.js' });
+    expect(scanRes.status).toBe(401);
 
-    expect(res.status).toBe(200);
-    expect(res.body.data.findings).toHaveLength(1);
+    const histRes = await request(app).get('/api/history');
+    expect(histRes.status).toBe(401);
+
+    const adminRes = await request(app).get('/api/admin/stats');
+    expect(adminRes.status).toBe(401);
+
+    const healthRes = await request(app).get('/api/health');
+    expect(healthRes.status).toBe(200);
+
+    const rulesRes = await request(app).get('/api/rules');
+    expect(rulesRes.status).toBe(200);
   });
 });

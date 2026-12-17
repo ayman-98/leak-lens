@@ -1,7 +1,14 @@
 import { AlertTriangle, Cpu, KeyRound, Lock, ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { usePageMeta } from '../utils/usePageMeta.js';
 
 export default function About() {
+  usePageMeta({
+    title: 'About & Methodology',
+    description:
+      'How LeakLens detects exposed API keys, Git history leaks, and vulnerable packages with zero code storage.',
+    path: '/about',
+  });
   return (
     <div className="mx-auto max-w-4xl space-y-6 px-4 py-10 sm:px-6">
       <div>

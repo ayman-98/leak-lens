@@ -1,16 +1,27 @@
-import { ArrowRight, Eye, EyeOff, Loader2, Lock, Mail, User, UserPlus } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, Info, Loader2, Lock, Mail, User, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import toast from 'react-hot-toast';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { extractApiError } from '../api/client.js';
-import { REQUIRE_LOGIN } from '../config.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { getSafeNextPath } from '../utils/safeRedirect.js';
+import { usePageMeta } from '../utils/usePageMeta.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function Signup({ introActive = false }) {
+  usePageMeta({
+    title: 'Create Account',
+    description: 'Create a LeakLens account to track scan history, rescans, and dismissals.',
+    path: '/signup',
+    noIndex: true,
+  });
+
   const { isAuthenticated, signup } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const safeNext = getSafeNextPath(searchParams.get('next'));
+  const loginLink = safeNext !== '/' ? `/login?next=${encodeURIComponent(safeNext)}` : '/login';
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -21,7 +32,7 @@ export default function Signup({ introActive = false }) {
   const [submitting, setSubmitting] = useState(false);
 
   if (isAuthenticated) {
-    return <Navigate to="/" replace />;
+    return <Navigate to={safeNext} replace />;
   }
 
   const validate = () => {
@@ -52,7 +63,7 @@ export default function Signup({ introActive = false }) {
         password,
       });
       toast.success(`Account created! Welcome, ${user.name}.`);
-      navigate('/', { replace: true });
+      navigate(safeNext, { replace: true });
     } catch (err) {
       const msg = extractApiError(err);
       setServerError(msg);
@@ -90,6 +101,16 @@ export default function Signup({ introActive = false }) {
             Only your profile details are stored — scanned code is never saved.
           </p>
         </div>
+
+        {safeNext === '/scan' && (
+          <div
+            role="status"
+            className="mt-5 flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs font-medium text-emerald-700 dark:text-emerald-300"
+          >
+            <Info className="h-4 w-4 shrink-0 text-emerald-500" />
+            <span>Create an account to run a scan.</span>
+          </div>
+        )}
 
         <form
           onSubmit={handleSubmit}
@@ -223,23 +244,14 @@ export default function Signup({ introActive = false }) {
 
         <div
           style={{ '--stagger-index': 4 }}
-          className="ll-hero-stagger mt-6 space-y-3 border-t border-zinc-200 pt-5 text-center text-xs text-zinc-600 dark:border-zinc-800 dark:text-zinc-400"
+          className="ll-hero-stagger mt-6 border-t border-zinc-200 pt-5 text-center text-xs text-zinc-600 dark:border-zinc-800 dark:text-zinc-300"
         >
           <p>
             Already have an account?{' '}
-            <Link to="/login" className="font-semibold text-emerald-500 hover:underline">
+            <Link to={loginLink} className="font-semibold text-emerald-500 hover:underline">
               Sign in
             </Link>
           </p>
-
-          {!REQUIRE_LOGIN && (
-            <Link
-              to="/"
-              className="ll-btn-secondary inline-flex w-full items-center justify-center gap-2 rounded-lg border border-zinc-300 bg-zinc-50 px-4 py-2 text-xs font-semibold text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200"
-            >
-              Continue as guest
-            </Link>
-          )}
         </div>
       </div>
     </div>

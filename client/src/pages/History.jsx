@@ -26,6 +26,7 @@ import {
 } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { SEVERITY_STYLES } from '../utils/format.js';
+import { usePageMeta } from '../utils/usePageMeta.js';
 
 function SourceIcon({ type }) {
   if (type === 'github') return <Github className="h-4 w-4 text-zinc-400" />;
@@ -44,6 +45,13 @@ const SCANS_PAGE_SIZE = 10;
 const DETAIL_FINDINGS_PAGE_SIZE = 25;
 
 export default function History() {
+  usePageMeta({
+    title: 'Scan History',
+    description: 'Review your previous LeakLens scan summaries, risk deltas, and dismissals.',
+    path: '/history',
+    noIndex: true,
+  });
+
   const { user } = useAuth();
   const navigate = useNavigate();
 

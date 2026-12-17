@@ -20,7 +20,9 @@ import {
   fetchAdminUsers,
 } from '../api/client.js';
 import StatCard from '../components/StatCard.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
 import { formatTimestamp } from '../utils/format.js';
+import { usePageMeta } from '../utils/usePageMeta.js';
 
 function LoginsBarChart({ data = [] }) {
   const [hovered, setHovered] = useState(null);
@@ -145,6 +147,14 @@ function AdminSkeleton() {
 }
 
 export default function Admin() {
+  usePageMeta({
+    title: 'Admin Dashboard',
+    description: 'LeakLens user and login analytics.',
+    path: '/admin',
+    noIndex: true,
+  });
+
+  const { isAuthenticated, isAdmin, loading: authLoading } = useAuth();
   const [stats, setStats] = useState(null);
   const [logins, setLogins] = useState([]);
   const [usersData, setUsersData] = useState({
@@ -190,15 +200,22 @@ export default function Admin() {
   }, []);
 
   useEffect(() => {
+    if (authLoading || !isAuthenticated || !isAdmin) return undefined;
     loadOverview();
-  }, [loadOverview]);
+    return undefined;
+  }, [authLoading, isAuthenticated, isAdmin, loadOverview]);
 
   useEffect(() => {
+    if (authLoading || !isAuthenticated || !isAdmin) return undefined;
     const timer = setTimeout(() => {
       loadUsers(page, search);
     }, 200);
     return () => clearTimeout(timer);
-  }, [page, search, loadUsers]);
+  }, [authLoading, isAuthenticated, isAdmin, page, search, loadUsers]);
+
+  if (authLoading || !isAuthenticated || !isAdmin) {
+    return null;
+  }
 
   const handleRefresh = () => {
     loadOverview();

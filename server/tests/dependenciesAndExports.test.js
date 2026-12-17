@@ -1,6 +1,7 @@
 import AdmZip from 'adm-zip';
+import jwt from 'jsonwebtoken';
 import request from 'supertest';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../src/db/index.js', () => ({
   query: vi.fn().mockRejectedValue(Object.assign(new Error('No DB in dep tests'), { statusCode: 503 })),
@@ -22,6 +23,18 @@ const FAKE_AWS = 'AKIA' + 'FAKE99887766TST2';
 const FAKE_STRIPE = 'sk_' + 'live_' + 'DepExportTestStripeSecret9876543210';
 
 describe('Dependency Vulnerability Scanner & Exports', () => {
+  const testJwtSecret = 'vitest-' + 'dep-export-secret';
+  const origJwt = process.env.JWT_SECRET;
+
+  beforeAll(() => {
+    process.env.JWT_SECRET = testJwtSecret;
+  });
+
+  afterAll(() => {
+    if (origJwt === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = origJwt;
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
     scanStore.clear();
@@ -188,8 +201,15 @@ describe('Dependency Vulnerability Scanner & Exports', () => {
     );
     zip.addFile('app/config.js', Buffer.from(`export const stripe = "${FAKE_STRIPE}";`, 'utf8'));
 
+    const token = jwt.sign(
+      { sub: 'dep-test-user-1', role: 'user' },
+      testJwtSecret,
+      { expiresIn: '1h' }
+    );
+
     const res = await request(app)
       .post('/api/scan/upload')
+      .set('Authorization', `Bearer ${token}`)
       .field('scanDependencies', 'true')
       .attach('file', zip.toBuffer(), 'sample-app.zip');
 
@@ -294,20 +314,27 @@ describe('Dependency Vulnerability Scanner & Exports', () => {
     );
     zip.addFile('config.js', Buffer.from(`const s = "${FAKE_STRIPE}";`, 'utf8'));
 
+    const token = jwt.sign(
+      { sub: 'dep-test-user-2', role: 'user' },
+      testJwtSecret,
+      { expiresIn: '1h' }
+    );
+
     const createRes = await request(app)
       .post('/api/scan/upload')
+      .set('Authorization', `Bearer ${token}`)
       .field('scanDependencies', 'true')
       .attach('file', zip.toBuffer(), 'lockfile-test.zip');
 
     expect(createRes.status).toBe(200);
-    const { scanId, guestToken, dependencyScan, riskScore } = createRes.body.data;
+    const { scanId, dependencyScan, riskScore } = createRes.body.data;
     expect(dependencyScan.findings).toHaveLength(1);
     expect(riskScore).toBeGreaterThanOrEqual(50);
 
     const [jsonRes, mdRes, csvRes] = await Promise.all([
-      request(app).get(`/api/scan/${scanId}/report.json`).set('X-Scan-Token', guestToken),
-      request(app).get(`/api/scan/${scanId}/report.md`).set('X-Scan-Token', guestToken),
-      request(app).get(`/api/scan/${scanId}/report.csv`).set('X-Scan-Token', guestToken),
+      request(app).get(`/api/scan/${scanId}/report.json`).set('Authorization', `Bearer ${token}`),
+      request(app).get(`/api/scan/${scanId}/report.md`).set('Authorization', `Bearer ${token}`),
+      request(app).get(`/api/scan/${scanId}/report.csv`).set('Authorization', `Bearer ${token}`),
     ]);
 
     expect(jsonRes.status).toBe(200);
