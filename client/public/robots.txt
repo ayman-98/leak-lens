@@ -4,4 +4,4 @@ Disallow: /admin
 Disallow: /history
 Disallow: /results
 
-Sitemap: https://YOUR-REAL-URL/sitemap.xml
+Sitemap: https://leak-lens-gold.vercel.app/sitemap.xml
