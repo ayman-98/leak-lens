@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
+import { SITE_URL } from '../config.js';
 
 const SITE_NAME = 'LeakLens';
-const DEFAULT_ORIGIN = import.meta.env.VITE_SITE_URL || '';
 
 function setMetaTag(attrName, attrValue, content) {
   if (typeof document === 'undefined' || !content) return;
@@ -34,10 +34,12 @@ export function usePageMeta({ title, description, path = '/', noIndex = false })
     const fullTitle = title.includes(SITE_NAME) ? title : `${title} | ${SITE_NAME}`;
     document.title = fullTitle;
 
-    const baseOrigin =
-      DEFAULT_ORIGIN || (typeof window !== 'undefined' ? window.location.origin : '');
+    const baseOrigin = (
+      SITE_URL || (typeof window !== 'undefined' ? window.location.origin : '')
+    ).replace(/\/+$/, '');
     const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-    const canonicalUrl = baseOrigin ? `${baseOrigin.replace(/\/+$/, '')}${normalizedPath}` : '';
+    const canonicalUrl = baseOrigin ? `${baseOrigin}${normalizedPath}` : '';
+    const ogImageUrl = baseOrigin ? `${baseOrigin}/og-image.png` : '';
 
     if (description) {
       setMetaTag('name', 'description', description);
@@ -50,6 +52,10 @@ export function usePageMeta({ title, description, path = '/', noIndex = false })
     if (canonicalUrl) {
       setMetaTag('property', 'og:url', canonicalUrl);
       setCanonicalLink(canonicalUrl);
+    }
+    if (ogImageUrl) {
+      setMetaTag('property', 'og:image', ogImageUrl);
+      setMetaTag('name', 'twitter:image', ogImageUrl);
     }
 
     setMetaTag('name', 'robots', noIndex ? 'noindex, nofollow' : 'index, follow');

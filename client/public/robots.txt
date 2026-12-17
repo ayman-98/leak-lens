@@ -4,4 +4,4 @@ Disallow: /admin
 Disallow: /history
 Disallow: /results
 
-Sitemap: /sitemap.xml
+Sitemap: https://YOUR-REAL-URL/sitemap.xml
