@@ -108,7 +108,7 @@ async function readResponseWithLimit(response, maxBytes, abortController) {
 /**
  * Downloads a public GitHub repository zipball safely and extracts it in memory.
  */
-export async function fetchGitHubRepoFiles(repoUrl) {
+export async function fetchGitHubRepoFiles(repoUrl, options = {}) {
   const { owner, repo, branch } = parseGitHubUrl(repoUrl);
   const encodedRef = branch ? `/${encodeURIComponent(branch)}` : '';
   const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/zipball${encodedRef}`;
@@ -187,10 +187,12 @@ export async function fetchGitHubRepoFiles(repoUrl) {
     const zipBuffer = await readResponseWithLimit(downloadRes, config.maxUploadBytes, abortController);
     const extracted = extractZipFromBuffer(zipBuffer, {
       archiveName: `${owner}-${repo}.zip`,
+      includeDependencyFiles: Boolean(options.includeDependencyFiles),
     });
 
     return {
       sourceName: branch ? `${owner}/${repo}@${branch}` : `${owner}/${repo}`,
+      repoUrl: `https://github.com/${owner}/${repo}`,
       ...extracted,
     };
   } catch (err) {

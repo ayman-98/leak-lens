@@ -1,7 +1,7 @@
 import { config } from '../config.js';
 
 /**
- * Ephemeral in-memory store for scan results with automatic TTL eviction.
+ * Ephemeral in-memory store for scan results with automatic TTL eviction and ownership metadata.
  * Uploaded source code is never stored here — only sanitized scan findings and metadata.
  */
 class ScanStore {
@@ -15,20 +15,30 @@ class ScanStore {
     }
   }
 
-  set(scanId, result) {
+  set(scanId, result, ownership = {}) {
     const expiresAt = Date.now() + this.ttlMs;
-    this.store.set(scanId, { result, expiresAt });
+    this.store.set(scanId, {
+      result,
+      ownerId: ownership.ownerId ?? null,
+      guestTokenHash: ownership.guestTokenHash ?? null,
+      expiresAt,
+    });
     return result;
   }
 
-  get(scanId) {
+  getEntry(scanId) {
     const entry = this.store.get(scanId);
     if (!entry) return null;
     if (Date.now() > entry.expiresAt) {
       this.store.delete(scanId);
       return null;
     }
-    return entry.result;
+    return entry;
+  }
+
+  get(scanId) {
+    const entry = this.getEntry(scanId);
+    return entry ? entry.result : null;
   }
 
   delete(scanId) {

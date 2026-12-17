@@ -12,14 +12,15 @@ export default function CursorGlow() {
       return undefined;
     }
 
-    const checkDesktop = () => {
-      const hasFinePointer = window.matchMedia?.('(pointer: fine)').matches;
-      setEnabled(Boolean(hasFinePointer && window.innerWidth >= 768));
+    const checkDesktopFinePointer = () => {
+      const canHover = window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
+      const isTouch = (navigator.maxTouchPoints || 0) > 0 && !canHover;
+      setEnabled(Boolean(canHover && !isTouch && window.innerWidth >= 768));
     };
 
-    checkDesktop();
-    window.addEventListener('resize', checkDesktop);
-    return () => window.removeEventListener('resize', checkDesktop);
+    checkDesktopFinePointer();
+    window.addEventListener('resize', checkDesktopFinePointer, { passive: true });
+    return () => window.removeEventListener('resize', checkDesktopFinePointer);
   }, [reducedMotion]);
 
   useEffect(() => {
@@ -30,40 +31,59 @@ export default function CursorGlow() {
     let rafId = null;
     let visible = false;
 
+    const tick = () => {
+      rafId = null;
+      if (document.hidden || !glowRef.current) return;
+
+      const dx = target.x - current.x;
+      const dy = target.y - current.y;
+      if (Math.abs(dx) < 0.35 && Math.abs(dy) < 0.35) {
+        current.x = target.x;
+        current.y = target.y;
+        glowRef.current.style.transform = `translate3d(${current.x - 160}px, ${current.y - 160}px, 0)`;
+        return; // Stop rAF loop cleanly once pointer settles
+      }
+
+      current.x += dx * 0.22;
+      current.y += dy * 0.22;
+      glowRef.current.style.transform = `translate3d(${current.x - 160}px, ${current.y - 160}px, 0)`;
+      rafId = requestAnimationFrame(tick);
+    };
+
+    const scheduleTick = () => {
+      if (!rafId && !document.hidden) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
     const onMove = (e) => {
       target.x = e.clientX;
       target.y = e.clientY;
       if (!visible && glowRef.current) {
         visible = true;
+        current.x = target.x;
+        current.y = target.y;
         glowRef.current.style.opacity = '1';
       }
+      scheduleTick();
     };
 
     const onLeave = () => {
       visible = false;
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
       if (glowRef.current) glowRef.current.style.opacity = '0';
     };
 
-    const tick = () => {
-      if (document.hidden) return;
-      current.x += (target.x - current.x) * 0.14;
-      current.y += (target.y - current.y) * 0.14;
-      if (glowRef.current) {
-        glowRef.current.style.transform = `translate3d(${current.x - 210}px, ${current.y - 210}px, 0)`;
-      }
-      rafId = requestAnimationFrame(tick);
-    };
-
     const onVisibility = () => {
-      if (document.hidden) {
-        if (rafId) cancelAnimationFrame(rafId);
+      if (document.hidden && rafId) {
+        cancelAnimationFrame(rafId);
         rafId = null;
-      } else {
-        rafId = requestAnimationFrame(tick);
       }
     };
 
-    rafId = requestAnimationFrame(tick);
     window.addEventListener('mousemove', onMove, { passive: true });
     document.addEventListener('mouseleave', onLeave);
     document.addEventListener('visibilitychange', onVisibility);
@@ -85,9 +105,9 @@ export default function CursorGlow() {
       style={{
         opacity: 0,
         background:
-          'radial-gradient(circle, rgba(16,185,129,var(--ll-cursor-glow-opacity)) 0%, rgba(34,211,238,calc(var(--ll-cursor-glow-opacity) * 0.6)) 35%, transparent 70%)',
+          'radial-gradient(circle, rgba(16,185,129,var(--ll-cursor-glow-opacity)) 0%, transparent 65%)',
       }}
-      className="pointer-events-none fixed left-0 top-0 -z-10 h-[420px] w-[420px] rounded-full transition-opacity duration-300"
+      className="pointer-events-none fixed left-0 top-0 -z-10 h-[320px] w-[320px] rounded-full transition-opacity duration-200"
     />
   );
 }

@@ -70,14 +70,22 @@ npm install --prefix client
 
 ### 2. Configure Environment Variables
 
-Copy `server/.env.example` to `server/.env` (already pre-configured for local development) and verify `client/.env`:
+Copy `server/.env.example` to `server/.env` and fill in your Supabase Postgres `DATABASE_URL` (plus `DIRECT_URL` if using Supabase pooler for migrations), `JWT_SECRET`, `IP_HASH_SALT`, `FINGERPRINT_SECRET`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD`. Verify `client/.env`:
 
 ```env
 # client/.env
 VITE_API_URL=http://localhost:5050/api
 ```
 
-### 3. Run Both Servers
+### 3. Run Database Migration
+
+Create the `users`, `login_events`, `scan_history`, `scan_fingerprints`, and `finding_dismissals` tables in Supabase Postgres:
+
+```bash
+npm run migrate --prefix server
+```
+
+### 4. Run Both Servers
 
 ```bash
 npm run dev
@@ -86,7 +94,7 @@ npm run dev
 - **Backend API:** `http://localhost:5050`
 - **Frontend App:** `http://localhost:5173`
 
-### 4. Run Tests & Production Build
+### 5. Run Tests & Production Build
 
 ```bash
 npm test --prefix server
@@ -100,13 +108,27 @@ npm run build --prefix client
 | Variable | Default | Description |
 |---|---|---|
 | `PORT` | `5050` | Express server port |
-| `CLIENT_URL` | `http://localhost:5173` | Allowed CORS origin |
+| `CLIENT_URL` | `http://localhost:5173` | Allowed CORS origin(s), comma-separated |
 | `MAX_UPLOAD_MB` | `20` | Maximum ZIP upload / GitHub zipball size (MB) |
 | `MAX_EXTRACTED_MB` | `100` | Maximum total uncompressed archive size (MB) |
 | `MAX_FILES` | `5000` | Maximum number of archive entries |
 | `MAX_FILE_SIZE_KB` | `1024` | Maximum single text file size scanned (KB) |
 | `SCAN_TTL_MINUTES` | `30` | In-memory scan report retention TTL (minutes) |
-| `GITHUB_TOKEN` | `""` | Optional GitHub PAT to increase GitHub API rate limits |
+| `GITHUB_TOKEN` | `""` | Optional GitHub PAT to increase GitHub API rate limits and clone private repos when enabled |
+| `MAX_HISTORY_COMMITS` | `500` | Maximum commits scanned per repository when `scanHistory: true` |
+| `MAX_HISTORY_DIFF_MB` | `50` | Maximum streamed git diff size scanned before truncating (MB) |
+| `HISTORY_TIMEOUT_SECONDS` | `90` | Timeout in seconds for bare clone + history diff scan |
+| `MAX_REPO_SIZE_MB` | `150` | Maximum bare repository clone size allowed (MB) |
+| `OSV_MAX_PACKAGES` | `200` | Maximum dependency packages queried per scan via OSV.dev |
+| `OSV_TIMEOUT_SECONDS` | `15` | HTTP request timeout in seconds for OSV.dev vulnerability lookups |
+| `OSV_BATCH_SIZE` | `100` | Maximum packages per `/v1/querybatch` request to OSV.dev |
+| `DATABASE_URL` | `""` | Supabase Postgres connection string (SSL enabled) |
+| `DIRECT_URL` | `""` | Optional direct/session Postgres URL used by `npm run migrate` |
+| `JWT_SECRET` | `""` | Secret used to sign 7-day Bearer JWTs |
+| `IP_HASH_SALT` | `""` | Salt used for SHA-256 hashing of client IPs in `login_events` |
+| `FINGERPRINT_SECRET` | `""` | HMAC-SHA256 key used to fingerprint findings (`ruleId + rawSecret`) without storing raw secrets |
+| `ADMIN_EMAIL` | `""` | Initial admin email seeded automatically on startup |
+| `ADMIN_PASSWORD` | `""` | Initial admin password seeded automatically on startup |
 
 ---
 
@@ -120,10 +142,23 @@ All JSON responses follow `{ success: true, data }` or `{ success: false, messag
 | `GET` | `/api/rules` | List active detection rules and metadata |
 | `POST` | `/api/scan/upload` | Upload multipart `.zip` (`file` field) and scan in memory |
 | `POST` | `/api/scan/text` | Scan `{ content, filename? }` up to 500 KB |
-| `POST` | `/api/scan/github` | Fetch and scan public GitHub repo `{ repoUrl }` |
+| `POST` | `/api/scan/github` | Fetch and scan GitHub repo `{ repoUrl, scanHistory? }` (supports optional commit history scan) |
 | `GET` | `/api/scan/:scanId` | Retrieve a cached scan report (404 after TTL) |
 | `GET` | `/api/scan/:scanId/report.json` | Download scan report as JSON |
 | `GET` | `/api/scan/:scanId/report.md` | Download scan report as Markdown |
+| `GET` | `/api/scan/:scanId/report.csv` | Download formula-safe scan report as CSV |
+| `POST` | `/api/auth/signup` | Register user (`name`, `email`, `password` >= 8 chars), returns Bearer JWT |
+| `POST` | `/api/auth/login` | Authenticate user, log hashed-IP event, returns Bearer JWT |
+| `GET` | `/api/auth/me` | Return authenticated user profile (`Authorization: Bearer <token>`) |
+| `POST` | `/api/auth/logout` | Stateless logout confirmation |
+| `GET` | `/api/admin/stats` | Admin-only user/login totals and 14-day daily login counts |
+| `GET` | `/api/admin/users` | Admin-only paginated & searchable user list (excludes password hashes) |
+| `GET` | `/api/history` | Authenticated user's scan history summaries (own rows only) |
+| `GET` | `/api/history/:scanId` | Scan summary, masked finding metadata, and dismissals (own rows only) |
+| `GET` | `/api/dismissals` | List authenticated user's false-positive / accepted-risk dismissals |
+| `POST` | `/api/dismissals` | Dismiss a finding as `false_positive` or `accepted_risk` scoped to project |
+| `DELETE` | `/api/dismissals/:id` | Restore a previously dismissed finding (own rows only) |
+| `GET` | `/api/admin/logins` | Admin-only latest 50 login events with user details |
 
 ---
 
@@ -157,7 +192,7 @@ All JSON responses follow `{ success: true, data }` or `{ success: false, messag
 
 ## Security Measures
 
-- **No Permanent Storage:** Uploaded archives and pasted snippets are processed purely in RAM via Multer `memoryStorage` and discarded immediately after scanning.
+- **No Scan Code Storage:** Uploaded archives and pasted snippets are processed purely in RAM via Multer `memoryStorage` and discarded immediately after scanning. Only user account metadata (name, email, bcrypt cost-12 password hash, login timestamps, and salted SHA-256 IP hashes) is stored in Postgres.
 - **Secret Masking:** Raw matched secrets are masked (keeping at most the first 4 and last 4 characters, or masking only the password in database/basic-auth URLs) before any finding is stored or returned. Request bodies are never logged.
 - **Zip-Slip Protection:** Archive entries containing `..` segments or absolute paths are rejected with HTTP `400`.
 - **Zip-Bomb Protection:** Enforces limits on total extracted size (`MAX_EXTRACTED_MB`), file count (`MAX_FILES`), and per-entry compression ratios (`> 100:1` rejected with HTTP `413`).
@@ -168,8 +203,8 @@ All JSON responses follow `{ success: true, data }` or `{ success: false, messag
 
 ## Known Limitations
 
-- Scans current file snapshots only (does not traverse full Git commit history).
-- Public GitHub repositories only (private repositories require authentication, planned for future scope).
+- Git history scanning is capped by `MAX_HISTORY_COMMITS` (default 500), `MAX_HISTORY_DIFF_MB` (default 50 MB), and `HISTORY_TIMEOUT_SECONDS` (default 90s); oversized histories return partial results with `historyTruncated: true`.
+- Private repository history scanning requires `GITHUB_TOKEN` configured on the server (GitHub OAuth per-user login is planned for future scope).
 - Non-standard or custom proprietary token formats without sensitive variable naming or sufficient entropy may not be flagged.
 - Scan results reside in server RAM and expire after 30 minutes (or on server restart).
 

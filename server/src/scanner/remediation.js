@@ -7,6 +7,27 @@ const COMMON_TAIL_STEPS = [
   'Audit provider access and billing logs for any unauthorized usage during the exposure window.',
 ];
 
+const WHY_DANGEROUS_BY_KEY = {
+  aws: 'Leaked AWS IAM credentials allow attackers to spin up cloud compute, exfiltrate S3 buckets, read Secrets Manager values, or incur massive cloud bills within minutes.',
+  github: 'Exposed GitHub tokens grant read/write access to private repositories, CI/CD workflows, deployment secrets, and commit history depending on token scopes.',
+  stripe: 'Exposed Stripe secret keys allow attackers to issue unauthorized refunds, read customer/payment records, or manipulate billing webhooks.',
+  google: 'Unrestricted Google/Firebase API keys can be abused to rack up quota/billing charges or access enabled Cloud and Firebase APIs.',
+  firebase_sa: 'Service account JSON keys grant full administrative IAM access to Firebase and Google Cloud project resources without interactive login.',
+  private_key: 'Exposed PEM private keys allow attackers to decrypt TLS traffic, forge signed tokens/certificates, or SSH into production servers.',
+  slack: 'Exposed Slack tokens or webhooks allow attackers to post phishing messages to team channels or read private workspace messages and files.',
+  discord: 'Leaked Discord webhook URLs let anyone post arbitrary payloads, spam, or phishing links directly into your Discord channels.',
+  openai: 'Exposed OpenAI API keys allow unauthorized usage billed directly to your account and potential access to fine-tuned models or files.',
+  anthropic: 'Leaked Anthropic API keys allow attackers to run Claude API workloads at your expense and hit rate limits.',
+  twilio: 'Exposed Twilio API keys allow attackers to send SMS/voice spam, intercept communications, and drain account balances.',
+  sendgrid: 'Leaked SendGrid keys allow attackers to send spoofed/phishing emails from your verified domain, damaging deliverability and reputation.',
+  jwt: 'Hardcoded JWTs may grant persistent authenticated access to APIs or reveal internal claims until revoked or expired.',
+  database: 'Database URLs containing passwords expose your entire database directly to data theft, ransomware, or destructive queries.',
+  supabase: 'Supabase service_role keys bypass Row Level Security (RLS) completely, granting full read/write/delete access across every table.',
+  generic: 'Hardcoded passwords, secrets, or tokens in source code can be extracted by anyone with access to the repository, build artifact, or client bundle.',
+  env_file: 'Committed .env files expose every production credential, database password, and third-party API key for the application in plain text.',
+  entropy: 'High-entropy strings near code assignments often turn out to be proprietary signing keys, webhook secrets, or salts that grant unauthorized access.',
+};
+
 const DEFAULT_VAR_BY_KEY = {
   aws: { varName: 'awsAccessKey', envName: 'AWS_ACCESS_KEY_ID' },
   github: { varName: 'githubToken', envName: 'GITHUB_TOKEN' },
@@ -137,6 +158,7 @@ export function detectRuntime(filePath = '', lineText = '') {
   if (baseName.startsWith('.env')) return 'env';
   if (BROWSER_EXTENSIONS.has(ext)) return 'browser';
   if (ext === '.py' || ext === '.pyw') return 'python';
+  if (ext === '.java' || ext === '.kt') return 'java';
   if (ext === '.go') return 'go';
   if (ext === '.rb') return 'ruby';
   if (ext === '.php') return 'php';
@@ -226,6 +248,14 @@ function buildCodeFix({ remediationKey, runtime, varName, envName }) {
     };
   }
 
+  if (runtime === 'java') {
+    return {
+      before: `String ${varName} = "<redacted>";`,
+      after: `String ${varName} = System.getenv("${envName}");`,
+      envExample: placeholderEnv,
+    };
+  }
+
   if (runtime === 'go') {
     return {
       before: `${varName} := "<redacted>"`,
@@ -266,12 +296,62 @@ function buildCodeFix({ remediationKey, runtime, varName, envName }) {
   };
 }
 
+function buildLanguageExamples({ remediationKey, runtime, varName, envName }) {
+  if (remediationKey === 'env_file') {
+    return {
+      javascript: {
+        before: '# .env tracked in Git',
+        after: 'git rm --cached .env\n# Keep only placeholders in .env.example',
+      },
+      python: {
+        before: '# .env tracked in Git',
+        after: 'from dotenv import load_dotenv\nload_dotenv()  # load ignored local .env only',
+      },
+      java: {
+        before: '// .env tracked in Git',
+        after: '// Read from host environment: System.getenv("' + envName + '")',
+      },
+    };
+  }
+
+  return {
+    javascript:
+      runtime === 'browser'
+        ? {
+            before: `const ${varName} = "<redacted>";`,
+            after: [
+              '// Move credential checks to your backend; never expose secrets in browser JS/HTML',
+              'const res = await fetch("/api/auth/verify", {',
+              '  method: "POST",',
+              '  headers: { "Content-Type": "application/json" },',
+              '  body: JSON.stringify({ credential: userInput }),',
+              '});',
+              `// Backend route reads: process.env.${envName}`,
+            ].join('\n'),
+          }
+        : {
+            before: `const ${varName} = "<redacted>";`,
+            after: `const ${varName} = process.env.${envName};\nif (!${varName}) throw new Error("Missing ${envName}");`,
+          },
+    python: {
+      before: `${varName} = "<redacted>"`,
+      after: `import os\n${varName} = os.environ["${envName}"]`,
+    },
+    java: {
+      before: `String ${varName} = "<redacted>";`,
+      after: `String ${varName} = System.getenv("${envName}");\nif (${varName} == null) throw new IllegalStateException("Missing ${envName}");`,
+    },
+  };
+}
+
 /**
  * Generates a tailored remediation object using the real variable name and detected runtime.
  */
 export function getRemediation(remediationKey, context = {}) {
   const base = REMEDIATION_BASES[remediationKey] || REMEDIATION_BASES.generic;
   const defaults = DEFAULT_VAR_BY_KEY[remediationKey] || DEFAULT_VAR_BY_KEY.generic;
+  const whyDangerous =
+    WHY_DANGEROUS_BY_KEY[remediationKey] || WHY_DANGEROUS_BY_KEY.generic;
 
   const { filePath = '', lineText = '', rawSecret = '' } = context;
   const runtime = detectRuntime(filePath, lineText);
@@ -299,9 +379,38 @@ export function getRemediation(remediationKey, context = {}) {
     runtime,
     variableName: varName,
     envVarName: envName,
+    whyDangerous,
     browserNote,
     steps,
     docsUrl: base.docsUrl,
     codeFix: buildCodeFix({ remediationKey, runtime, varName, envName }),
+    languageExamples: buildLanguageExamples({ remediationKey, runtime, varName, envName }),
+  };
+}
+
+/**
+ * Enhances a remediation object for history-only findings that were deleted from HEAD
+ * but remain readable in past Git commits.
+ */
+export function buildHistoryRemediation({ ruleName = 'Secret', filePath = '', baseRemediation }) {
+  const base = baseRemediation || getRemediation('generic', { filePath });
+  const safeFile = String(filePath || 'path/to/file').replace(/"/g, '\\"');
+
+  return {
+    ...base,
+    isHistoryOnly: true,
+    historyWarning: `Deleting the line from "${filePath || 'the file'}" does not remove this ${ruleName} from Git history — older commits still expose it to anyone who clones or inspects the repository.`,
+    steps: [
+      `Rotate or revoke the exposed ${ruleName} immediately at the issuing provider BEFORE rewriting history.`,
+      `Scrub the ${ruleName} from every past commit using git filter-repo or BFG Repo-Cleaner.`,
+      'Force-push all rewritten branches and tags to overwrite the remote Git history.',
+      'Ask all collaborators to delete their local clones and re-clone fresh so deleted commits are not re-introduced.',
+      'Audit provider access and billing logs for any unauthorized usage since the first commit.',
+    ],
+    historyCommands: {
+      filterRepo: `# Option 1 (git filter-repo): redact the leaked ${ruleName} across all commits\n# Put the leaked value in secrets.txt as: LITERAL_VALUE==>***REDACTED***\ngit filter-repo --replace-text secrets.txt\n\n# Or remove "${safeFile}" completely from all commits:\ngit filter-repo --path "${safeFile}" --invert-paths`,
+      bfg: `# Option 2 (BFG Repo-Cleaner on a fresh --mirror clone)\nbfg --replace-text secrets.txt repo.git\ngit reflog expire --expire=now --all && git gc --prune=now --aggressive`,
+      forcePush: `# Overwrite remote history (collaborators must re-clone afterwards)\ngit push --force --all && git push --force --tags`,
+    },
   };
 }

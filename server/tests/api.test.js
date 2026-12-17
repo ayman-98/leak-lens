@@ -1,9 +1,19 @@
 import AdmZip from 'adm-zip';
+import jwt from 'jsonwebtoken';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../src/db/index.js', () => ({
+  query: vi.fn().mockRejectedValue(Object.assign(new Error('No DB in api tests'), { statusCode: 503 })),
+  withTransaction: vi.fn(),
+  getPool: vi.fn(),
+  closePool: vi.fn(),
+  hashIp: vi.fn(() => 'test-ip-hash'),
+}));
+
 import { app } from '../src/index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -25,6 +35,17 @@ const RAW_FAKE_SECRETS = [
 ];
 
 describe('LeakLens API', () => {
+  const testJwtSecret = 'vitest-' + 'scan-ownership-secret';
+  const originalJwtSecret = process.env.JWT_SECRET;
+
+  beforeAll(() => {
+    process.env.JWT_SECRET = testJwtSecret;
+  });
+
+  afterAll(() => {
+    if (originalJwtSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = originalJwtSecret;
+  });
   it('GET /api/health returns status ok', async () => {
     const res = await request(app).get('/api/health');
     expect(res.status).toBe(200);
@@ -69,7 +90,8 @@ describe('LeakLens API', () => {
       expect(bodyStr).not.toContain(rawSecret);
     }
 
-    const { scanId, findings } = res.body.data;
+    const { scanId, findings, guestToken } = res.body.data;
+    expect(guestToken).toBeTruthy();
     const ruleIds = new Set(findings.map((f) => f.ruleId));
 
     expect(ruleIds.has('committed-env-file')).toBe(true);
@@ -94,18 +116,24 @@ describe('LeakLens API', () => {
     expect(testFinding.inTestFile).toBe(true);
     expect(testFinding.severity).toBe('HIGH');
 
-    // Verify stored scan retrieval & report downloads
-    const getRes = await request(app).get(`/api/scan/${scanId}`);
+    // Verify stored scan retrieval & report downloads using guest token
+    const getRes = await request(app)
+      .get(`/api/scan/${scanId}`)
+      .set('X-Scan-Token', guestToken);
     expect(getRes.status).toBe(200);
     expect(getRes.body.data.scanId).toBe(scanId);
 
-    const jsonReport = await request(app).get(`/api/scan/${scanId}/report.json`);
+    const jsonReport = await request(app)
+      .get(`/api/scan/${scanId}/report.json`)
+      .set('X-Scan-Token', guestToken);
     expect(jsonReport.status).toBe(200);
     for (const rawSecret of RAW_FAKE_SECRETS) {
       expect(jsonReport.text).not.toContain(rawSecret);
     }
 
-    const mdReport = await request(app).get(`/api/scan/${scanId}/report.md`);
+    const mdReport = await request(app)
+      .get(`/api/scan/${scanId}/report.md`)
+      .set('X-Scan-Token', guestToken);
     expect(mdReport.status).toBe(200);
     expect(mdReport.text).toContain('# LeakLens Secret Scan Report');
     for (const rawSecret of RAW_FAKE_SECRETS) {
@@ -202,5 +230,85 @@ describe('LeakLens API', () => {
     const res = await request(app).get('/api/scan/non-existent-scan-id');
     expect(res.status).toBe(404);
     expect(res.body.success).toBe(false);
+  });
+
+  it('enforces per-user scan ownership (user A only, 404 for user B, admin, and unauthenticated)', async () => {
+    const userAToken = jwt.sign({ sub: 'user-a-uuid', role: 'user' }, testJwtSecret, {
+      expiresIn: '1h',
+    });
+    const userBToken = jwt.sign({ sub: 'user-b-uuid', role: 'user' }, testJwtSecret, {
+      expiresIn: '1h',
+    });
+    const adminToken = jwt.sign({ sub: 'admin-uuid', role: 'admin' }, testJwtSecret, {
+      expiresIn: '1h',
+    });
+
+    const createRes = await request(app)
+      .post('/api/scan/text')
+      .set('Authorization', `Bearer ${userAToken}`)
+      .send({ content: `const k = "${'AKIA' + 'IOSFODNN7EXAMPLE'}";`, filename: 'owned.js' });
+
+    expect(createRes.status).toBe(200);
+    expect(createRes.body.data.guestToken).toBeUndefined();
+    const { scanId } = createRes.body.data;
+
+    // Owner (User A) can read scan & reports
+    for (const route of [
+      `/api/scan/${scanId}`,
+      `/api/scan/${scanId}/report.json`,
+      `/api/scan/${scanId}/report.md`,
+    ]) {
+      const ownerRes = await request(app)
+        .get(route)
+        .set('Authorization', `Bearer ${userAToken}`);
+      expect(ownerRes.status).toBe(200);
+
+      // User B gets 404
+      const otherUserRes = await request(app)
+        .get(route)
+        .set('Authorization', `Bearer ${userBToken}`);
+      expect(otherUserRes.status).toBe(404);
+
+      // Admin also gets 404 (cannot read another user's scan)
+      const adminRes = await request(app)
+        .get(route)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(adminRes.status).toBe(404);
+
+      // Unauthenticated gets 404
+      const unauthRes = await request(app).get(route);
+      expect(unauthRes.status).toBe(404);
+    }
+  });
+
+  it('requires matching X-Scan-Token for guest scans', async () => {
+    const createRes = await request(app)
+      .post('/api/scan/text')
+      .send({ content: `const k = "${'sk_' + 'live_' + 'GuestOnlyKey1234567890abcdef'}";`, filename: 'guest.js' });
+
+    expect(createRes.status).toBe(200);
+    const { scanId, guestToken } = createRes.body.data;
+    expect(guestToken).toBeTruthy();
+
+    // Missing or wrong token gets 404
+    const noTokenRes = await request(app).get(`/api/scan/${scanId}`);
+    expect(noTokenRes.status).toBe(404);
+
+    const wrongTokenRes = await request(app)
+      .get(`/api/scan/${scanId}`)
+      .set('X-Scan-Token', 'wrong-guest-token');
+    expect(wrongTokenRes.status).toBe(404);
+
+    // Matching X-Scan-Token succeeds on scan and reports
+    for (const route of [
+      `/api/scan/${scanId}`,
+      `/api/scan/${scanId}/report.json`,
+      `/api/scan/${scanId}/report.md`,
+    ]) {
+      const okRes = await request(app)
+        .get(route)
+        .set('X-Scan-Token', guestToken);
+      expect(okRes.status).toBe(200);
+    }
   });
 });

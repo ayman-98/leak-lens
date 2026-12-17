@@ -33,19 +33,19 @@ export default function Dropzone({ file, onFileSelect, maxMb = 20 }) {
             setDragging(false);
             handleFiles(e.dataTransfer.files);
           }}
-          className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-12 text-center transition ${
+          className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed px-6 py-12 text-center transition ${
             dragging
               ? 'border-emerald-500 bg-emerald-500/10'
-              : 'border-slate-300 bg-slate-50 hover:border-emerald-500/60 hover:bg-slate-100/70 dark:border-slate-700 dark:bg-slate-950/60 dark:hover:border-emerald-500/60 dark:hover:bg-slate-900/60'
+              : 'border-zinc-300 bg-zinc-50 hover:border-emerald-500/50 hover:bg-zinc-100/70 dark:border-zinc-700 dark:bg-black dark:hover:border-emerald-500/50 dark:hover:bg-zinc-900/50'
           }`}
         >
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-500">
-            <UploadCloud className="h-6 w-6" />
+          <div className="flex h-11 w-11 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-500">
+            <UploadCloud className="h-5 w-5" />
           </div>
-          <p className="mt-4 text-sm font-semibold text-slate-900 dark:text-white">
+          <p className="mt-4 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
             Drop your <span className="font-mono text-emerald-500">.zip</span> archive here, or click to browse
           </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
             Max archive size: {maxMb} MB · Extracted safely in memory · Never written to disk
           </p>
           <input
@@ -57,16 +57,16 @@ export default function Dropzone({ file, onFileSelect, maxMb = 20 }) {
           />
         </div>
       ) : (
-        <div className="flex items-center justify-between rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 dark:bg-emerald-950/20">
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-500">
+        <div className="flex items-center justify-between rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 dark:bg-emerald-950/15">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 text-emerald-500">
               <FileArchive className="h-5 w-5" />
             </span>
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">
+              <p className="truncate text-sm font-semibold text-zinc-900 dark:text-white">
                 {file.name}
               </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
                 {formatBytes(file.size)} · Ready to scan
               </p>
             </div>
@@ -76,7 +76,7 @@ export default function Dropzone({ file, onFileSelect, maxMb = 20 }) {
             type="button"
             onClick={() => onFileSelect(null)}
             aria-label="Remove selected file"
-            className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            className="rounded-lg p-2 text-zinc-400 transition hover:bg-zinc-200 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
           >
             <X className="h-4 w-4" />
           </button>

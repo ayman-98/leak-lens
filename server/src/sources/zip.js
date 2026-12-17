@@ -1,7 +1,7 @@
 import AdmZip from 'adm-zip';
 import zlib from 'node:zlib';
 import { config } from '../config.js';
-import { isBinaryBuffer, normalizePath, shouldSkipFile } from '../scanner/ignore.js';
+import { getInnerFilePath, isBinaryBuffer, normalizePath, shouldSkipFile } from '../scanner/ignore.js';
 
 export const MAX_ARCHIVE_DEPTH = 3;
 
@@ -307,8 +307,17 @@ function extractArchiveRecursive(buffer, archiveKind, options, state) {
     }
 
     const displayPath = formatDisplayPath(archiveChain, item.path);
+    const innerPath = getInnerFilePath(displayPath);
+    const baseName = innerPath.split('/').pop()?.toLowerCase() || '';
     const skipCheck = shouldSkipFile(displayPath, item.declaredSize);
-    if (skipCheck.skip) {
+    const collectLockfile =
+      state.includeDependencyFiles &&
+      skipCheck.skip &&
+      skipCheck.reason === 'lockfile-or-metadata' &&
+      baseName === 'package-lock.json' &&
+      item.declaredSize <= 5 * 1024 * 1024;
+
+    if (skipCheck.skip && !collectLockfile) {
       state.preSkippedCount += 1;
       continue;
     }
@@ -328,6 +337,17 @@ function extractArchiveRecursive(buffer, archiveKind, options, state) {
         `Archive rejected: actual compression ratio (>100:1) exceeded on "${displayPath}".`,
         413
       );
+    }
+
+    if (collectLockfile) {
+      state.preSkippedCount += 1;
+      if (dataBuffer.length <= 5 * 1024 * 1024 && !isBinaryBuffer(dataBuffer)) {
+        state.dependencyFiles.push({
+          path: displayPath,
+          content: dataBuffer.toString('utf8'),
+        });
+      }
+      continue;
     }
 
     if (dataBuffer.length > config.maxFileSizeBytes || isBinaryBuffer(dataBuffer)) {
@@ -362,6 +382,8 @@ export function extractZipFromBuffer(zipBuffer, options = {}) {
   const rootArchiveName = options.archiveName || 'archive.zip';
   const state = {
     files: [],
+    dependencyFiles: [],
+    includeDependencyFiles: Boolean(options.includeDependencyFiles),
     preSkippedCount: 0,
     totalExtractedBytes: 0,
     totalEntriesCount: 0,
@@ -378,5 +400,9 @@ export function extractZipFromBuffer(zipBuffer, options = {}) {
     state
   );
 
-  return { files: state.files, preSkippedCount: state.preSkippedCount };
+  return {
+    files: state.files,
+    dependencyFiles: state.dependencyFiles,
+    preSkippedCount: state.preSkippedCount,
+  };
 }
